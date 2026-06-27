@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RPG Market Tracker</title>
+<link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+<div id="app">
+
+  <header>
+    <div class="header-left">
+      <button class="btn btn-ghost btn-icon" id="menu-btn" onclick="toggleSidebar()" style="display:none">☰</button>
+      <span class="logo-icon">⚔️</span>
+      <div>
+        <div class="logo-text">RPG Market</div>
+        <div class="logo-sub">Rastreador de preços</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div id="sync-status">
+        <div class="sync-dot" id="sync-dot"></div>
+        <span id="sync-text">Não configurado</span>
+      </div>
+    </div>
+  </header>
+
+  <nav id="main-nav">
+    <button class="nav-btn active" data-view="lists" onclick="navNovaLista()"><span class="nav-icon">📋</span><span>Nova Lista</span></button>
+    <button class="nav-btn" data-view="notes" onclick="switchView('notes')"><span class="nav-icon">🗒️</span><span>Anotações</span></button>
+    <button class="nav-btn" onclick="openSettings()"><span class="nav-icon">⚙️</span><span>Configurações</span></button>
+  </nav>
+
+  <main>
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-title">Grupos</span>
+        <button class="btn btn-ghost btn-sm btn-icon" onclick="openAddGroup()" title="Novo grupo">＋</button>
+      </div>
+      <div id="groups-list"></div>
+    </aside>
+
+    <section id="content">
+      <div class="empty-state" id="empty-state">
+        <div class="icon">📦</div>
+        <h2>Nenhum grupo selecionado</h2>
+        <p>Crie um grupo na barra lateral para começar a rastrear preços de itens.</p>
+        <button class="btn btn-primary" onclick="openAddGroup()" style="margin-top:8px">＋ Criar grupo</button>
+      </div>
+      <div id="group-view" style="display:none"></div>
+    </section>
+
+    <section id="notes-view" style="display:none; flex:1; padding:24px; overflow-y:auto">
+      <div class="group-view-header">
+        <div>
+          <div class="group-view-title">🗒️ Anotações</div>
+          <div class="group-view-meta" id="notes-meta">0 nota(s)</div>
+        </div>
+        <button class="btn btn-primary" onclick="openAddNote()">＋ Nova nota</button>
+      </div>
+      <div class="lists-grid" id="notes-grid"></div>
+    </section>
+
+    <div id="sidebar-overlay" onclick="closeSidebar()"></div>
+  </main>
+</div>
+
+<!-- ── SETTINGS PANEL ── -->
+<div id="settings-panel">
+  <div class="settings-header">
+    <span class="settings-title">⚙️ Configurações</span>
+    <button class="modal-close" onclick="closeSettings()">✕</button>
+  </div>
+  <div class="settings-body">
+    <div id="storage-diagnostic" class="settings-note" style="background:var(--bg-elevated)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <strong style="color:var(--text-secondary)">💾 Uso de armazenamento</strong>
+        <span id="storage-size" style="font-family:'JetBrains Mono',monospace;color:var(--accent)">—</span>
+      </div>
+      <div style="height:6px;background:var(--bg-surface);border-radius:3px;overflow:hidden;margin-bottom:6px">
+        <div id="storage-bar" style="height:100%;width:0%;background:var(--success);transition:width .3s, background .3s"></div>
+      </div>
+      <div id="storage-detail" style="font-size:10px;color:var(--text-muted)">Calculando...</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">GitHub Personal Access Token</label>
+      <input type="password" id="cfg-token" class="form-input" placeholder="ghp_xxxxxxxxxxxx">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Gist ID (deixe vazio para criar novo)</label>
+      <input type="text" id="cfg-gist-id" class="form-input" placeholder="Será preenchido automaticamente">
+    </div>
+    <div class="settings-note">
+      📌 <strong>Como obter o token:</strong><br>
+      1. Acesse github.com → Settings → Developer settings<br>
+      2. Personal access tokens → Fine-grained tokens<br>
+      3. Crie um token com permissão de <strong>Gist (leitura e escrita)</strong><br><br>
+      Seus dados ficam salvos em um Gist privado no seu GitHub.
+    </div>
+    <button class="btn btn-primary" onclick="saveSettings()" style="width:100%">💾 Salvar e sincronizar</button>
+    <button class="btn btn-ghost" onclick="forceSyncFromGist()" style="width:100%">🔄 Recarregar do GitHub</button>
+    <button class="btn btn-ghost" onclick="exportJSON()" style="width:100%">📥 Exportar JSON local</button>
+    <button class="btn btn-ghost" onclick="importJSON()" style="width:100%">📤 Importar JSON</button>
+    <input type="file" id="import-file" accept=".json" style="display:none" onchange="handleImport(event)">
+  </div>
+</div>
+
+<!-- ── MODALS ── -->
+<div class="modal-overlay" id="modal-group">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Novo Grupo</span>
+      <button class="modal-close" onclick="closeModal('modal-group')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Ícone do grupo (emoji)</label>
+        <input type="text" id="grp-icon" class="form-input" placeholder="⚔️" maxlength="4" value="🗃️">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Nome do grupo</label>
+        <input type="text" id="grp-name" class="form-input" placeholder="Ex: Armas, Poções, Armaduras...">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-group')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveGroup()">Criar grupo</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-list">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Nova Lista</span>
+      <button class="modal-close" onclick="closeModal('modal-list')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Nome da lista</label>
+        <input type="text" id="lst-name" class="form-input" placeholder="Ex: Espadas Raras, Poções de Cura...">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-list')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveList()">Criar lista</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-item">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-item-title">Adicionar Item</span>
+      <button class="modal-close" onclick="closeModal('modal-item')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:grid; grid-template-columns:80px 1fr; gap:14px; align-items:flex-start">
+        <div>
+          <div class="form-label" style="margin-bottom:5px">Foto</div>
+          <div class="img-upload-zone" id="img-zone" onclick="triggerImgUpload()" style="padding:10px; min-height:80px">
+            <div id="img-preview-container">
+              <div class="upload-icon">📷</div>
+              <p style="font-size:10px">Clique</p>
+            </div>
+          </div>
+          <input type="file" id="item-img-input" accept="image/*" style="display:none" onchange="handleItemImg(event)">
+        </div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div class="form-group">
+            <label class="form-label">Nome do item</label>
+            <div class="autocomplete-wrapper" id="item-name-wrapper">
+              <input type="text" id="item-name-input" class="form-input" placeholder="Nome do item..." oninput="onItemNameInput(event)" autocomplete="off">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Velocidade de venda</label>
+            <select id="item-speed" class="form-select">
+              <option value="fast">🟢 Rápida</option>
+              <option value="slow">🟡 Devagar</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Raridade</label>
+        <div class="rarity-picker" id="rarity-picker">
+          <div class="rarity-opt" data-rarity="black" style="background:#2a2a2a;color:#aaa;border-color:#4a4a4a" onclick="pickRarity('black')">Comum</div>
+          <div class="rarity-opt" data-rarity="green" style="background:rgba(26,158,90,.2);color:#3ecf8e;border-color:#1a9e5a" onclick="pickRarity('green')">Incomum</div>
+          <div class="rarity-opt" data-rarity="blue" style="background:rgba(34,100,209,.2);color:#6699ff;border-color:#2264d1" onclick="pickRarity('blue')">Raro</div>
+          <div class="rarity-opt" data-rarity="purple" style="background:rgba(124,58,237,.2);color:#b87ffe;border-color:#7c3aed" onclick="pickRarity('purple')">Ultrararo</div>
+          <div class="rarity-opt" data-rarity="yellow" style="background:rgba(212,160,23,.2);color:#f5c842;border-color:#d4a017" onclick="pickRarity('yellow')">Lendário</div>
+          <div class="rarity-opt" data-rarity="orange" style="background:rgba(201,106,24,.2);color:#ff9a42;border-color:#c96a18" onclick="pickRarity('orange')">Artefato</div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="form-group">
+        <label class="form-label">Preços registrados</label>
+        <div id="prices-list-modal" class="prices-list" style="max-height:160px;overflow-y:auto"></div>
+        <div class="add-price-row" style="margin-top:8px">
+          <input type="number" id="new-price-input" class="form-input" placeholder="Digite um valor..." min="0" step="0.01">
+          <button class="btn btn-ghost btn-sm" onclick="addPriceEntry()">＋ Adicionar</button>
+        </div>
+        <div id="price-summary" style="display:flex;gap:16px;margin-top:10px;padding:10px;background:var(--bg-elevated);border-radius:8px"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modal-item')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveItem()">Salvar item</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-note">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title" id="modal-note-title">Nova Nota</span>
+      <button class="modal-close" onclick="closeModal('modal-note')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">Título</label>
+        <input type="text" id="modal-note-title-input" class="form-input" placeholder="Título da nota...">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Conteúdo</label>
+        <textarea id="modal-note-content" class="form-input form-textarea" placeholder="Escreva sua anotação..."></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-danger" id="btn-delete-note" onclick="deleteCurrentNote()" style="display:none;margin-right:auto">🗑 Deletar</button>
+      <button class="btn btn-ghost" onclick="closeModal('modal-note')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveNote()">Salvar nota</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script src="js/utils.js"></script>
+<script src="js/state.js"></script>
+<script src="js/storage.js"></script>
+<script src="js/toast.js"></script>
+<script src="js/modal.js"></script>
+<script src="js/render.js"></script>
+<script src="js/groups.js"></script>
+<script src="js/lists.js"></script>
+<script src="js/items.js"></script>
+<script src="js/notes.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
